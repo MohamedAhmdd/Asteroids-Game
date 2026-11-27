@@ -5,12 +5,12 @@ import animation.AnimatedObject;
 import java.awt.Shape;
 
 /**
- * mohamed Farah
+ * Mohamed Farah Mohamed
  * November 26, 2026
- * The parent's class for everything that moves in the game:the ship,
- * asteroids, and bullets. it keeps the position and speed of the object,
+ *
+ * The parent class for everything that moves in the game: the ship,
+ * asteroids and bullets. It keeps the position and speed of the object,
  * moves it using its movement strategy, and wraps it around the screen.
- * 
  */
 
 public abstract class GameObject implements AnimatedObject {
@@ -38,7 +38,7 @@ public abstract class GameObject implements AnimatedObject {
      * Create a game Object
      * 
      * @param animation the game screen
-     * @param x         starting X position
+     * @param x         starting x position
      * @param y         starting y position
      * @param dx        pixels moved left or right each frame
      * @param dy        pixels up or down each frame
