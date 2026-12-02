@@ -2,8 +2,7 @@ package asteroids;
 
 /**
  * Josh Tsen
- * Movement for the ship: rotates with left/right and accelerates in the
- * direction it faces when thrusting. Keeps drifting when not thrusting.
+ * Movement for the ship: rotates with left/right and accelerates in the direction ship going
  */
 public class ThrustMovement implements MovementStrategy {
     private final double thrust;
