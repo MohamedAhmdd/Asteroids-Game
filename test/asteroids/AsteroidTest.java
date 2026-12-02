@@ -1,13 +1,17 @@
 package asteroids;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Rectangle;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
  * Mohamed Farah Mohamed
- * November 26, 2026
+ * November 27, 2026
  *
  * Tests for the Asteroid class: moving, wrapping, shape, points
  * and collisions.
@@ -40,7 +44,8 @@ public class AsteroidTest {
         assertEquals(103, asteroid.getX(), DELTA);
         assertEquals(202, asteroid.getY(), DELTA);
     }
-        /**
+
+    /**
      * The asteroid moves the same amount on every frame.
      */
     @Test
@@ -116,5 +121,62 @@ public class AsteroidTest {
         asteroid.wrap();
         assertEquals(300, asteroid.getX(), DELTA);
         assertEquals(300, asteroid.getY(), DELTA);
+    }
+
+    /**
+     * The asteroid is worth 20 points.
+     */
+    @Test
+    public void testGetPoints() {
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 0, 0);
+        assertEquals(20, asteroid.getPoints());
+    }
+
+    /**
+     * The rock shape is moved to the asteroid's position and is
+     * 40 by 40 pixels.
+     */
+    @Test
+    public void testShapeIsAtAsteroidPosition() {
+        Asteroid asteroid = new Asteroid(screen, 100, 200, 0, 0);
+
+        // The box around the rock should start at the asteroid's position
+        Rectangle box = asteroid.getShape().getBounds();
+        assertEquals(100, box.x);
+        assertEquals(200, box.y);
+        assertEquals(40, box.width);
+        assertEquals(40, box.height);
+    }
+
+    /**
+     * Two asteroids that overlap collide.
+     */
+    @Test
+    public void testCollidesWhenOverlapping() {
+        Asteroid first = new Asteroid(screen, 100, 100, 0, 0);
+        Asteroid second = new Asteroid(screen, 110, 110, 0, 0);
+        assertTrue(first.collidesWith(second));
+    }
+
+    /**
+     * Two asteroids far apart do not collide.
+     */
+    @Test
+    public void testNoCollisionWhenFarApart() {
+        Asteroid first = new Asteroid(screen, 100, 100, 0, 0);
+        Asteroid second = new Asteroid(screen, 400, 400, 0, 0);
+        assertFalse(first.collidesWith(second));
+    }
+
+    /**
+     * A destroyed asteroid is no longer alive.
+     */
+    @Test
+    public void testDestroy() {
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 0, 0);
+        assertTrue(asteroid.isAlive());
+
+        asteroid.destroy();
+        assertFalse(asteroid.isAlive());
     }
 }
