@@ -71,7 +71,7 @@ class ShipTest {
     @Test
     void keepsDriftingWithLittleDrag() {
         ship.setDx(2);
-        new ThrustMovement().move(ship);
+        new ThrustMovement(0, 0, 8, 0.99).move(ship);
         assertEquals(1.98, ship.getDx(), EPS);
         assertEquals(101.98, ship.getX(), EPS);
     }
@@ -80,7 +80,7 @@ class ShipTest {
     void speedIsCappedAtEight() {
         ship.setDx(300);
         ship.setDy(400);
-        new ThrustMovement().move(ship);
+        new ThrustMovement(0, 0, 8, 0.99).move(ship);
         assertEquals(8, Math.hypot(ship.getDx(), ship.getDy()), EPS);
     }
 
