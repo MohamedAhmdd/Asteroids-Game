@@ -8,139 +8,218 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.swing.JFrame;
 
 import animation.AbstractAnimation;
 
 /**
- * Mohamed Farah Mohamed
+ * Mohamed Farah Mohamed, Josh Tsen
  * December 1, 2026
  *
  * The main Asteroids game. It runs the game loop, keeps track of the
- * asteroids and bullets, and draws everything on the screen.
+ * ship, asteroids and bullets, and draws everything on the screen.
  */
 public class AsteroidsGame extends AbstractAnimation implements KeyListener {
-    // Width and height of the game window, in pixels
     private static final int WINDOW_WIDTH = 600;
     private static final int WINDOW_HEIGHT = 600;
-
-    // Number of asteroids at the start of the game
     private static final int NUM_ASTEROIDS = 5;
-
-    // Fastest an asteroid can move in each direction, in pixels per frame
     private static final double MAX_ASTEROID_SPEED = 2;
+    private static final double SAFE_SPAWN_DISTANCE = 120;
 
-    // All the asteroids still in the game
-    private List<Asteroid> asteroids = new ArrayList<>();
-
-    // All the bullets still flying
-    private List<Bullet> bullets = new ArrayList<>();
-
-    // Used to give asteroids random starting places and speeds
+    private Ship ship;
+    private List<Asteroid> asteroids = new CopyOnWriteArrayList<>();
+    private List<Bullet> bullets = new CopyOnWriteArrayList<>();
+    private int score = 0;
+    private int wave = 1;
+    private boolean leftHeld;
+    private boolean rightHeld;
+    private boolean thrustHeld;
+    private boolean shootRequested;
+    private boolean hyperspaceRequested;
     private Random random = new Random();
 
-    /**
-     * Creates the game, lets it receive key presses, and adds the
-     * starting asteroids.
-     */
     public AsteroidsGame() {
         setPreferredSize(new Dimension(WINDOW_WIDTH, WINDOW_HEIGHT));
         setFocusable(true);
         addKeyListener(this);
-        createAsteroids();
+        ship = new Ship(this, WINDOW_WIDTH / 2.0, WINDOW_HEIGHT / 2.0);
+        createAsteroids(NUM_ASTEROIDS);
     }
 
-    /**
-     * Adds the starting asteroids at random places with random speeds.
-     */
-    private void createAsteroids() {
-        for (int i = 0; i < NUM_ASTEROIDS; i++) {
-            double x = random.nextDouble() * WINDOW_WIDTH;
-            double y = random.nextDouble() * WINDOW_HEIGHT;
+    private void createAsteroids(int count) {
+        for (int i = 0; i < count; i++) {
+            double x;
+            double y;
+            do {
+                x = random.nextDouble() * WINDOW_WIDTH;
+                y = random.nextDouble() * WINDOW_HEIGHT;
+            } while (Math.hypot(x - ship.getX(), y - ship.getY()) < SAFE_SPAWN_DISTANCE);
             double dx = randomSpeed();
             double dy = randomSpeed();
             asteroids.add(new Asteroid(this, x, y, dx, dy));
         }
     }
 
-    /**
-     * Returns a random speed between -MAX_ASTEROID_SPEED and
-     * MAX_ASTEROID_SPEED.
-     *
-     * @return the random speed
-     */
     private double randomSpeed() {
         return (random.nextDouble() * 2 - 1) * MAX_ASTEROID_SPEED;
     }
 
-    /**
-     * Updates the game for the next frame.
-     */
     @Override
     protected void nextFrame() {
+        if (ship.isAlive()) {
+            handleInput();
+            ship.nextFrame();
+        }
+
+        for (Asteroid asteroid : asteroids) {
+            asteroid.nextFrame();
+        }
+        for (Bullet bullet : bullets) {
+            bullet.nextFrame();
+        }
+
+        checkCollisions();
+
+        asteroids.removeIf(asteroid -> !asteroid.isAlive());
+        bullets.removeIf(bullet -> !bullet.isAlive());
+
+        if (asteroids.isEmpty() && ship.isAlive()) {
+            wave++;
+            createAsteroids(NUM_ASTEROIDS + wave - 1);
+        }
     }
 
-    /**
-     * Draws the game.
-     *
-     * @param g the graphics context to draw on
-     */
+    private void handleInput() {
+        if (leftHeld) {
+            ship.rotate(-1);
+        }
+        if (rightHeld) {
+            ship.rotate(1);
+        }
+        if (thrustHeld) {
+            ship.thrust();
+        }
+        if (shootRequested) {
+            bullets.add(ship.shoot());
+            shootRequested = false;
+        }
+        if (hyperspaceRequested) {
+            ship.hyperspace();
+            hyperspaceRequested = false;
+        }
+    }
+
+    private void checkCollisions() {
+        for (Asteroid asteroid : asteroids) {
+            for (Bullet bullet : bullets) {
+                if (bullet.isAlive() && asteroid.isAlive()
+                        && bullet.collidesWith(asteroid)) {
+                    bullet.destroy();
+                    asteroid.destroy();
+                    score += asteroid.getPoints();
+                }
+            }
+
+            if (ship.isAlive() && asteroid.isAlive()
+                    && ship.collidesWith(asteroid)) {
+                ship.destroy();
+            }
+        }
+    }
+
     @Override
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
+        Graphics2D g2 = (Graphics2D) g;
+
+        g2.setColor(Color.BLACK);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+
+        for (Asteroid asteroid : asteroids) {
+            asteroid.paint(g2);
+        }
+        for (Bullet bullet : bullets) {
+            bullet.paint(g2);
+        }
+        if (ship.isAlive()) {
+            ship.paint(g2);
+        }
+
+        g2.setColor(Color.WHITE);
+        if (ship.isAlive()) {
+            g2.drawString("Score: " + score + "   Wave: " + wave, 10, 20);
+        } else {
+            drawCentered(g2, "GAME OVER", WINDOW_HEIGHT / 2 - 10);
+            drawCentered(g2, "Score: " + score, WINDOW_HEIGHT / 2 + 10);
+        }
     }
 
-    /**
-     * Called when a key is pressed.
-     *
-     * @param e information about the key
-     */
+    private void drawCentered(Graphics2D g2, String text, int y) {
+        int width = g2.getFontMetrics().stringWidth(text);
+        g2.drawString(text, (WINDOW_WIDTH - width) / 2, y);
+    }
+
     @Override
     public void keyPressed(KeyEvent e) {
-        // To be added: rotate, thrust, shoot, hyperspace
+        switch (e.getKeyCode()) {
+            case KeyEvent.VK_LEFT:
+                leftHeld = true;
+                break;
+            case KeyEvent.VK_RIGHT:
+                rightHeld = true;
+                break;
+            case KeyEvent.VK_UP:
+                thrustHeld = true;
+                break;
+            case KeyEvent.VK_SPACE:
+                shootRequested = true;
+                break;
+            case KeyEvent.VK_DOWN:
+                hyperspaceRequested = true;
+                break;
+            default:
+                break;
+        }
     }
 
-    /**
-     * Called when a key is released.
-     *
-     * @param e information about the key
-     */
     @Override
     public void keyReleased(KeyEvent e) {
-        // To be added: stop rotating or thrusting
+        switch (e.getKeyCode()) {
+            case KeyEvent.VK_LEFT:
+                leftHeld = false;
+                break;
+            case KeyEvent.VK_RIGHT:
+                rightHeld = false;
+                break;
+            case KeyEvent.VK_UP:
+                thrustHeld = false;
+                break;
+            default:
+                break;
+        }
     }
-    
+
     @Override
-public void keyTyped(KeyEvent e) {
-    // Not used
-}
-        /**
-     * Opens the game window and starts the game.
-     *
-     * @param args not used
-     */
+    public void keyTyped(KeyEvent e) {
+    }
+
     public static void main(String[] args) {
-               // Create the game window and end the program when it is closed
         JFrame frame = new JFrame("Asteroids - Team Power");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
-        // Create the game and put it in the center of the window
         AsteroidsGame game = new AsteroidsGame();
         Container contentPane = frame.getContentPane();
         contentPane.add(game, BorderLayout.CENTER);
 
-        // Size the window to fit the game and show it
         frame.pack();
         frame.setResizable(false);
         frame.setVisible(true);
 
-        // Give the game the keyboard and start the game loop
         game.requestFocusInWindow();
         game.start();
     }
-
 }
