@@ -53,6 +53,9 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Sound played when the ship shoots
     private static final String SHOOT_SOUND = "sounds/shoot.wav";
 
+    // File where the best score is saved
+    private static final String HIGH_SCORE_FILE = "highscore.txt";
+
     // The player's ship
     private Ship ship;
 
@@ -68,6 +71,12 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
 
     // The current wave. Each new wave has one more asteroid.
     private int wave = 1;
+
+    // Saves and loads the best score
+    private HighScoreFile highScoreFile = new HighScoreFile(HIGH_SCORE_FILE);
+
+    // The best score ever, loaded from the file
+    private int highScore;
 
     // True while the left, right or up arrow key is held down
     private boolean leftHeld;
@@ -94,6 +103,9 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         // The ship must exist first, so asteroids can stay away from it
         ship = new Ship(this, WINDOW_WIDTH / 2.0, WINDOW_HEIGHT / 2.0);
         createAsteroids(NUM_ASTEROIDS);
+
+        // Load the best score saved from earlier games
+        highScore = highScoreFile.load();
     }
 
     /**
@@ -245,18 +257,29 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
                 }
             }
 
-            // Asteroid hits ship: the ship is destroyed
+            // Asteroid hits ship: the ship is destroyed, so save the score
             if (ship.isAlive() && asteroid.isAlive()
                     && ship.collidesWith(asteroid)) {
                 ship.destroy();
+                saveHighScore();
             }
         }
     }
 
     /**
+     * Saves the score to the file if it beats the high score.
+     */
+    private void saveHighScore() {
+        if (score > highScore) {
+            highScore = score;
+            highScoreFile.save(highScore);
+        }
+    }
+
+    /**
      * Draws the game: a black background, every asteroid and bullet,
-     * the ship, and the score. When the ship is destroyed, shows a game
-     * over message instead.
+     * the ship, the score and the high score. When the ship is destroyed,
+     * shows a game over message instead.
      *
      * @param g the graphics context to draw on
      */
@@ -286,11 +309,12 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         g2.setColor(Color.WHITE);
 
         if (ship.isAlive()) {
-            g2.drawString("Score: " + score + "   Wave: " + wave,
-                    SCORE_X, SCORE_Y);
+            g2.drawString("Score: " + score + "   Wave: " + wave
+                    + "   High score: " + highScore, SCORE_X, SCORE_Y);
         } else {
             drawCentered(g2, "GAME OVER", WINDOW_HEIGHT / 2 - TEXT_GAP);
-            drawCentered(g2, "Score: " + score, WINDOW_HEIGHT / 2 + TEXT_GAP);
+            drawCentered(g2, "Score: " + score + "   High score: " + highScore,
+                    WINDOW_HEIGHT / 2 + TEXT_GAP);
         }
     }
 
