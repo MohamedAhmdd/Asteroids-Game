@@ -1,5 +1,6 @@
 package asteroids;
 
+import animation.AbstractAnimation;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Container;
@@ -8,13 +9,18 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
-
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.Clip;
+import javax.sound.sampled.LineEvent;
+import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.UnsupportedAudioFileException;
 import javax.swing.JFrame;
-
-import animation.AbstractAnimation;
 
 /**
  * Mohamed Farah Mohamed, Josh Tsen
@@ -24,97 +30,212 @@ import animation.AbstractAnimation;
  * ship, asteroids and bullets, and draws everything on the screen.
  */
 public class AsteroidsGame extends AbstractAnimation implements KeyListener {
+    // Width and height of the game window, in pixels
     private static final int WINDOW_WIDTH = 600;
     private static final int WINDOW_HEIGHT = 600;
+
+    // Number of asteroids in the first wave
     private static final int NUM_ASTEROIDS = 5;
+
+    // Fastest an asteroid can move in each direction, in pixels per frame
     private static final double MAX_ASTEROID_SPEED = 2;
+
+    // New asteroids appear at least this far from the ship, in pixels
     private static final double SAFE_SPAWN_DISTANCE = 120;
 
+    // Where the score text is drawn, in pixels from the top-left corner
+    private static final int SCORE_X = 10;
+    private static final int SCORE_Y = 20;
+
+    // Space above and below the center for the game over text
+    private static final int TEXT_GAP = 10;
+
+    // Sound played when the ship shoots
+    private static final String SHOOT_SOUND = "sounds/shoot.wav";
+
+    // The player's ship
     private Ship ship;
+
+    // All the asteroids still in the game. This list is safe to change
+    // while the screen is being drawn.
     private List<Asteroid> asteroids = new CopyOnWriteArrayList<>();
+
+    // All the bullets still flying
     private List<Bullet> bullets = new CopyOnWriteArrayList<>();
+
+    // Points earned so far
     private int score = 0;
+
+    // The current wave. Each new wave has one more asteroid.
     private int wave = 1;
+
+    // True while the left, right or up arrow key is held down
     private boolean leftHeld;
     private boolean rightHeld;
     private boolean thrustHeld;
+
+    // True when the player asked to shoot or jump. Cleared once it happens.
     private boolean shootRequested;
     private boolean hyperspaceRequested;
+
+    // Gives asteroids random starting places and speeds
     private Random random = new Random();
 
+    /**
+     * Creates the game. Sets the window size, lets the game receive
+     * key presses, places the ship in the center, and adds the
+     * starting asteroids.
+     */
     public AsteroidsGame() {
         setPreferredSize(new Dimension(WINDOW_WIDTH, WINDOW_HEIGHT));
         setFocusable(true);
         addKeyListener(this);
+
+        // The ship must exist first, so asteroids can stay away from it
         ship = new Ship(this, WINDOW_WIDTH / 2.0, WINDOW_HEIGHT / 2.0);
         createAsteroids(NUM_ASTEROIDS);
     }
 
+    /**
+     * Adds asteroids at random places with random speeds. Each
+     * asteroid is placed at least SAFE_SPAWN_DISTANCE away from the
+     * ship, so the player is not hit right away.
+     *
+     * @param count the number of asteroids to add
+     */
     private void createAsteroids(int count) {
         for (int i = 0; i < count; i++) {
             double x;
             double y;
+
+            // Pick a random spot, and pick again if it is too close to the ship
             do {
                 x = random.nextDouble() * WINDOW_WIDTH;
                 y = random.nextDouble() * WINDOW_HEIGHT;
-            } while (Math.hypot(x - ship.getX(), y - ship.getY()) < SAFE_SPAWN_DISTANCE);
+            } while (Math.hypot(x - ship.getX(), y - ship.getY())
+                    < SAFE_SPAWN_DISTANCE);
+
+            // Give the asteroid a random speed in each direction
             double dx = randomSpeed();
             double dy = randomSpeed();
             asteroids.add(new Asteroid(this, x, y, dx, dy));
         }
     }
 
+    /**
+     * Returns a random speed between -MAX_ASTEROID_SPEED and
+     * MAX_ASTEROID_SPEED, so asteroids can move in any direction.
+     *
+     * @return the random speed
+     */
     private double randomSpeed() {
+        // nextDouble() is 0 to 1, so this gives -1 to 1, then scales it
         return (random.nextDouble() * 2 - 1) * MAX_ASTEROID_SPEED;
     }
 
+    /**
+     * Updates the game for one frame. Handles the keys, moves every
+     * object, checks for hits, removes destroyed objects, and starts a
+     * new wave when all asteroids are gone.
+     */
     @Override
     protected void nextFrame() {
+        // Only move the ship and read keys while the ship is alive
         if (ship.isAlive()) {
             handleInput();
             ship.nextFrame();
         }
 
+        // Move every asteroid and bullet one step
         for (Asteroid asteroid : asteroids) {
             asteroid.nextFrame();
         }
+
         for (Bullet bullet : bullets) {
             bullet.nextFrame();
         }
 
         checkCollisions();
 
+        // Remove anything that was destroyed this frame
         asteroids.removeIf(asteroid -> !asteroid.isAlive());
         bullets.removeIf(bullet -> !bullet.isAlive());
 
+        // Start the next wave, with one more asteroid, when all are gone
         if (asteroids.isEmpty() && ship.isAlive()) {
             wave++;
             createAsteroids(NUM_ASTEROIDS + wave - 1);
         }
     }
 
+    /**
+     * Applies the keys the player is pressing to the ship. Turning and
+     * thrust last while a key is held. Shooting and hyperspace happen
+     * once per key press.
+     */
     private void handleInput() {
         if (leftHeld) {
             ship.rotate(-1);
         }
+
         if (rightHeld) {
             ship.rotate(1);
         }
+
         if (thrustHeld) {
             ship.thrust();
         }
+
+        // Fire one bullet with a sound, then wait for the next key press
         if (shootRequested) {
             bullets.add(ship.shoot());
+            playSound(SHOOT_SOUND);
             shootRequested = false;
         }
+
+        // Jump once, then wait for the next key press
         if (hyperspaceRequested) {
             ship.hyperspace();
             hyperspaceRequested = false;
         }
     }
 
+    /**
+     * Plays a sound file once. If the sound cannot be played, the game
+     * keeps running without it.
+     *
+     * @param path the location of the .wav file
+     */
+    private void playSound(String path) {
+        try {
+            AudioInputStream audio = AudioSystem.getAudioInputStream(new File(path));
+            Clip clip = AudioSystem.getClip();
+            clip.open(audio);
+
+            // Free the sound when it finishes, so many shots do not use up memory
+            clip.addLineListener(event -> {
+                if (event.getType() == LineEvent.Type.STOP) {
+                    clip.close();
+                }
+            });
+
+            clip.start();
+        } catch (UnsupportedAudioFileException | IOException
+                | LineUnavailableException e) {
+            // Missing or bad sound file: play the game without sound
+        }
+    }
+
+    /**
+     * Checks every asteroid for hits. A bullet that hits an asteroid
+     * destroys both and adds points to the score. An asteroid that hits
+     * the ship destroys the ship and ends the game.
+     */
     private void checkCollisions() {
         for (Asteroid asteroid : asteroids) {
+
+            // Bullet hits asteroid: destroy both and add points. Checking
+            // isAlive() stops one bullet from scoring twice.
             for (Bullet bullet : bullets) {
                 if (bullet.isAlive() && asteroid.isAlive()
                         && bullet.collidesWith(asteroid)) {
@@ -124,6 +245,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
                 }
             }
 
+            // Asteroid hits ship: the ship is destroyed
             if (ship.isAlive() && asteroid.isAlive()
                     && ship.collidesWith(asteroid)) {
                 ship.destroy();
@@ -131,38 +253,65 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         }
     }
 
+    /**
+     * Draws the game: a black background, every asteroid and bullet,
+     * the ship, and the score. When the ship is destroyed, shows a game
+     * over message instead.
+     *
+     * @param g the graphics context to draw on
+     */
     @Override
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g;
 
+        // Draw the background first so it does not cover anything
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, getWidth(), getHeight());
 
+        // Each object draws itself
         for (Asteroid asteroid : asteroids) {
             asteroid.paint(g2);
         }
+
         for (Bullet bullet : bullets) {
             bullet.paint(g2);
         }
+
         if (ship.isAlive()) {
             ship.paint(g2);
         }
 
+        // Show the score while playing, or game over when the ship is gone
         g2.setColor(Color.WHITE);
+
         if (ship.isAlive()) {
-            g2.drawString("Score: " + score + "   Wave: " + wave, 10, 20);
+            g2.drawString("Score: " + score + "   Wave: " + wave,
+                    SCORE_X, SCORE_Y);
         } else {
-            drawCentered(g2, "GAME OVER", WINDOW_HEIGHT / 2 - 10);
-            drawCentered(g2, "Score: " + score, WINDOW_HEIGHT / 2 + 10);
+            drawCentered(g2, "GAME OVER", WINDOW_HEIGHT / 2 - TEXT_GAP);
+            drawCentered(g2, "Score: " + score, WINDOW_HEIGHT / 2 + TEXT_GAP);
         }
     }
 
+    /**
+     * Draws text centered left to right on the screen.
+     *
+     * @param g2   the graphics context to draw on
+     * @param text the text to draw
+     * @param y    how far down the screen to draw it, in pixels
+     */
     private void drawCentered(Graphics2D g2, String text, int y) {
         int width = g2.getFontMetrics().stringWidth(text);
         g2.drawString(text, (WINDOW_WIDTH - width) / 2, y);
     }
 
+    /**
+     * Remembers which key was pressed. Turning and thrust stay on until
+     * the key is released. Shooting and hyperspace happen once.
+     *
+     * @param e information about the key
+     */
     @Override
     public void keyPressed(KeyEvent e) {
         switch (e.getKeyCode()) {
@@ -186,6 +335,11 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         }
     }
 
+    /**
+     * Stops turning or thrust when that key is released.
+     *
+     * @param e information about the key
+     */
     @Override
     public void keyReleased(KeyEvent e) {
         switch (e.getKeyCode()) {
@@ -203,22 +357,37 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         }
     }
 
+    /**
+     * Not used, but required by KeyListener.
+     *
+     * @param e information about the key
+     */
     @Override
     public void keyTyped(KeyEvent e) {
+        // Not used
     }
 
+    /**
+     * Opens the game window and starts the game loop.
+     *
+     * @param args not used
+     */
     public static void main(String[] args) {
+        // Create the window and end the program when it is closed
         JFrame frame = new JFrame("Asteroids - Team Power");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
+        // Create the game and put it in the center of the window
         AsteroidsGame game = new AsteroidsGame();
         Container contentPane = frame.getContentPane();
         contentPane.add(game, BorderLayout.CENTER);
 
+        // Size the window to fit the game and show it
         frame.pack();
         frame.setResizable(false);
         frame.setVisible(true);
 
+        // Give the game the keyboard and start the game loop
         game.requestFocusInWindow();
         game.start();
     }
