@@ -39,8 +39,11 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Number of asteroids in the first wave
     private static final int NUM_ASTEROIDS = 5;
 
-    // Fastest an asteroid can move in each direction, in pixels per frame
+    // Fastest an asteroid can move in the first wave, in pixels per frame
     private static final double MAX_ASTEROID_SPEED = 2;
+
+    // How much faster asteroids get each new wave, in pixels per frame
+    private static final double SPEED_INCREASE_PER_WAVE = 0.5;
 
     // New asteroids appear at least this far from the ship, in pixels
     private static final double SAFE_SPAWN_DISTANCE = 120;
@@ -58,6 +61,9 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Sound played when the ship shoots
     private static final String SHOOT_SOUND = "sounds/shoot.wav";
 
+    // Sound played when a bullet destroys an asteroid
+    private static final String EXPLOSION_SOUND = "sounds/explosion.wav";
+
     // File where the best score is saved
     private static final String HIGH_SCORE_FILE = "highscore.txt";
 
@@ -74,7 +80,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Points earned so far
     private int score = 0;
 
-    // The current wave. Each new wave has one more asteroid.
+    // The current wave. Each new wave has more and faster asteroids.
     private int wave = 1;
 
     // Saves and loads the best score
@@ -165,14 +171,17 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     }
 
     /**
-     * Returns a random speed between -MAX_ASTEROID_SPEED and
-     * MAX_ASTEROID_SPEED, so asteroids can move in any direction.
+     * Returns a random speed for an asteroid. The top speed goes up
+     * each wave, so later waves are harder.
      *
      * @return the random speed
      */
     private double randomSpeed() {
+        double maxSpeed = MAX_ASTEROID_SPEED
+                + (wave - 1) * SPEED_INCREASE_PER_WAVE;
+
         // nextDouble() is 0 to 1, so this gives -1 to 1, then scales it
-        return (random.nextDouble() * 2 - 1) * MAX_ASTEROID_SPEED;
+        return (random.nextDouble() * 2 - 1) * maxSpeed;
     }
 
     /**
@@ -208,7 +217,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         asteroids.removeIf(asteroid -> !asteroid.isAlive());
         bullets.removeIf(bullet -> !bullet.isAlive());
 
-        // Start the next wave, with one more asteroid, when all are gone
+        // Next wave: one more asteroid, and all of them faster
         if (asteroids.isEmpty() && ship.isAlive()) {
             wave++;
             createAsteroids(NUM_ASTEROIDS + wave - 1);
@@ -259,7 +268,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
             Clip clip = AudioSystem.getClip();
             clip.open(audio);
 
-            // Free the sound when it finishes, so many shots do not use up memory
+            // Free the sound when it finishes, so many sounds do not use up memory
             clip.addLineListener(event -> {
                 if (event.getType() == LineEvent.Type.STOP) {
                     clip.close();
@@ -275,8 +284,8 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
 
     /**
      * Checks every asteroid for hits. A bullet that hits an asteroid
-     * destroys both and adds points to the score. An asteroid that hits
-     * the ship destroys the ship and ends the game.
+     * destroys both, adds points to the score and plays an explosion.
+     * An asteroid that hits the ship destroys the ship and ends the game.
      */
     private void checkCollisions() {
         for (Asteroid asteroid : asteroids) {
@@ -289,6 +298,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
                     bullet.destroy();
                     asteroid.destroy();
                     score += asteroid.getPoints();
+                    playSound(EXPLOSION_SOUND);
                 }
             }
 
