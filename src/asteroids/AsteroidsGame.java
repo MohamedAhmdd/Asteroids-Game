@@ -7,6 +7,7 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagLayout;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.io.File;
@@ -20,6 +21,7 @@ import javax.sound.sampled.Clip;
 import javax.sound.sampled.LineEvent;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
+import javax.swing.JButton;
 import javax.swing.JFrame;
 
 /**
@@ -37,8 +39,11 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Number of asteroids in the first wave
     private static final int NUM_ASTEROIDS = 5;
 
-    // Fastest an asteroid can move in each direction, in pixels per frame
+    // Fastest an asteroid can move in the first wave, in pixels per frame
     private static final double MAX_ASTEROID_SPEED = 2;
+
+    // How much faster asteroids get each new wave, in pixels per frame
+    private static final double SPEED_INCREASE_PER_WAVE = 0.5;
 
     // New asteroids appear at least this far from the ship, in pixels
     private static final double SAFE_SPAWN_DISTANCE = 120;
@@ -50,8 +55,17 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Space above and below the center for the game over text
     private static final int TEXT_GAP = 10;
 
+    // Space between the title and the Play button, in pixels
+    private static final int TITLE_GAP = 60;
+
     // Sound played when the ship shoots
     private static final String SHOOT_SOUND = "sounds/shoot.wav";
+
+    // Sound played when a bullet destroys an asteroid
+    private static final String EXPLOSION_SOUND = "sounds/explosion.wav";
+
+    // File where the best score is saved
+    private static final String HIGH_SCORE_FILE = "highscore.txt";
 
     // The player's ship
     private Ship ship;
@@ -66,8 +80,14 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Points earned so far
     private int score = 0;
 
-    // The current wave. Each new wave has one more asteroid.
+    // The current wave. Each new wave has more and faster asteroids.
     private int wave = 1;
+
+    // Saves and loads the best score
+    private HighScoreFile highScoreFile = new HighScoreFile(HIGH_SCORE_FILE);
+
+    // The best score ever, loaded from the file
+    private int highScore;
 
     // True while the left, right or up arrow key is held down
     private boolean leftHeld;
@@ -80,6 +100,15 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
 
     // Gives asteroids random starting places and speeds
     private Random random = new Random();
+
+    // False until the player clicks Play
+    private boolean started = false;
+
+    // True while the "Quit game? Y/N" question is on the screen
+    private boolean askingToQuit = false;
+
+    // The button on the start screen
+    private JButton playButton = new JButton("Play");
 
     /**
      * Creates the game. Sets the window size, lets the game receive
@@ -94,6 +123,25 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         // The ship must exist first, so asteroids can stay away from it
         ship = new Ship(this, WINDOW_WIDTH / 2.0, WINDOW_HEIGHT / 2.0);
         createAsteroids(NUM_ASTEROIDS);
+
+        // Load the best score saved from earlier games
+        highScore = highScoreFile.load();
+
+        // Show the Play button in the center of the start screen
+        setLayout(new GridBagLayout());
+        playButton.addActionListener(event -> startGame());
+        add(playButton);
+    }
+
+    /**
+     * Starts the game when the Play button is clicked. Removes the
+     * button and gives the keyboard back to the game.
+     */
+    private void startGame() {
+        started = true;
+        remove(playButton);
+        revalidate();
+        requestFocusInWindow();
     }
 
     /**
@@ -123,14 +171,17 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     }
 
     /**
-     * Returns a random speed between -MAX_ASTEROID_SPEED and
-     * MAX_ASTEROID_SPEED, so asteroids can move in any direction.
+     * Returns a random speed for an asteroid. The top speed goes up
+     * each wave, so later waves are harder.
      *
      * @return the random speed
      */
     private double randomSpeed() {
+        double maxSpeed = MAX_ASTEROID_SPEED
+                + (wave - 1) * SPEED_INCREASE_PER_WAVE;
+
         // nextDouble() is 0 to 1, so this gives -1 to 1, then scales it
-        return (random.nextDouble() * 2 - 1) * MAX_ASTEROID_SPEED;
+        return (random.nextDouble() * 2 - 1) * maxSpeed;
     }
 
     /**
@@ -140,6 +191,11 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
      */
     @Override
     protected void nextFrame() {
+        // Wait on the start screen, and freeze while asking to quit
+        if (!started || askingToQuit) {
+            return;
+        }
+
         // Only move the ship and read keys while the ship is alive
         if (ship.isAlive()) {
             handleInput();
@@ -161,7 +217,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         asteroids.removeIf(asteroid -> !asteroid.isAlive());
         bullets.removeIf(bullet -> !bullet.isAlive());
 
-        // Start the next wave, with one more asteroid, when all are gone
+        // Next wave: one more asteroid, and all of them faster
         if (asteroids.isEmpty() && ship.isAlive()) {
             wave++;
             createAsteroids(NUM_ASTEROIDS + wave - 1);
@@ -212,7 +268,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
             Clip clip = AudioSystem.getClip();
             clip.open(audio);
 
-            // Free the sound when it finishes, so many shots do not use up memory
+            // Free the sound when it finishes, so many sounds do not use up memory
             clip.addLineListener(event -> {
                 if (event.getType() == LineEvent.Type.STOP) {
                     clip.close();
@@ -228,8 +284,8 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
 
     /**
      * Checks every asteroid for hits. A bullet that hits an asteroid
-     * destroys both and adds points to the score. An asteroid that hits
-     * the ship destroys the ship and ends the game.
+     * destroys both, adds points to the score and plays an explosion.
+     * An asteroid that hits the ship destroys the ship and ends the game.
      */
     private void checkCollisions() {
         for (Asteroid asteroid : asteroids) {
@@ -242,21 +298,33 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
                     bullet.destroy();
                     asteroid.destroy();
                     score += asteroid.getPoints();
+                    playSound(EXPLOSION_SOUND);
                 }
             }
 
-            // Asteroid hits ship: the ship is destroyed
+            // Asteroid hits ship: the ship is destroyed, so save the score
             if (ship.isAlive() && asteroid.isAlive()
                     && ship.collidesWith(asteroid)) {
                 ship.destroy();
+                saveHighScore();
             }
         }
     }
 
     /**
+     * Saves the score to the file if it beats the high score.
+     */
+    private void saveHighScore() {
+        if (score > highScore) {
+            highScore = score;
+            highScoreFile.save(highScore);
+        }
+    }
+
+    /**
      * Draws the game: a black background, every asteroid and bullet,
-     * the ship, and the score. When the ship is destroyed, shows a game
-     * over message instead.
+     * the ship, the score and the high score. When the ship is destroyed,
+     * shows a game over message instead.
      *
      * @param g the graphics context to draw on
      */
@@ -282,15 +350,30 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
             ship.paint(g2);
         }
 
-        // Show the score while playing, or game over when the ship is gone
         g2.setColor(Color.WHITE);
 
+        // Start screen: title and high score above the Play button
+        if (!started) {
+            drawCentered(g2, "ASTEROIDS", WINDOW_HEIGHT / 2 - TITLE_GAP);
+            drawCentered(g2, "High score: " + highScore,
+                    WINDOW_HEIGHT / 2 - TITLE_GAP + TEXT_GAP * 2);
+            return;
+        }
+
+        // Quit question on top of the frozen game
+        if (askingToQuit) {
+            drawCentered(g2, "Quit game? Y/N", WINDOW_HEIGHT / 2);
+            return;
+        }
+
+        // Show the score while playing, or game over when the ship is gone
         if (ship.isAlive()) {
-            g2.drawString("Score: " + score + "   Wave: " + wave,
-                    SCORE_X, SCORE_Y);
+            g2.drawString("Score: " + score + "   Wave: " + wave
+                    + "   High score: " + highScore, SCORE_X, SCORE_Y);
         } else {
             drawCentered(g2, "GAME OVER", WINDOW_HEIGHT / 2 - TEXT_GAP);
-            drawCentered(g2, "Score: " + score, WINDOW_HEIGHT / 2 + TEXT_GAP);
+            drawCentered(g2, "Score: " + score + "   High score: " + highScore,
+                    WINDOW_HEIGHT / 2 + TEXT_GAP);
         }
     }
 
@@ -314,6 +397,12 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
      */
     @Override
     public void keyPressed(KeyEvent e) {
+        // While asking to quit, only Y and N do anything
+        if (askingToQuit) {
+            answerQuit(e.getKeyCode());
+            return;
+        }
+
         switch (e.getKeyCode()) {
             case KeyEvent.VK_LEFT:
                 leftHeld = true;
@@ -330,8 +419,31 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
             case KeyEvent.VK_DOWN:
                 hyperspaceRequested = true;
                 break;
+            case KeyEvent.VK_Q:
+                askingToQuit = started;
+                break;
             default:
                 break;
+        }
+    }
+
+    /**
+     * Handles the answer to "Quit game? Y/N". Y saves the high score and
+     * closes the game. N goes back to the game.
+     *
+     * @param keyCode the key the player pressed
+     */
+    private void answerQuit(int keyCode) {
+        if (keyCode == KeyEvent.VK_Y) {
+            saveHighScore();
+            System.exit(0);
+        } else if (keyCode == KeyEvent.VK_N) {
+            // Forget keys held before the question, so the ship does not
+            // keep turning or thrusting by itself
+            leftHeld = false;
+            rightHeld = false;
+            thrustHeld = false;
+            askingToQuit = false;
         }
     }
 
