@@ -7,7 +7,9 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
 import java.io.File;
@@ -23,13 +25,14 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import javax.swing.JButton;
 import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 
 /**
  * Mohamed Farah Mohamed, Josh Tsen
  * December 1, 2026
  *
  * The main Asteroids game. It runs the game loop, keeps track of the
- * ship, asteroids and bullets, and draws everything on the screen.
+ * ship, asteroids, saucers and bullets, and draws everything on the screen.
  */
 public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Width and height of the game window, in pixels
@@ -58,6 +61,15 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // Space between the title and the Play button, in pixels
     private static final int TITLE_GAP = 60;
 
+    // Pushes the Restart button below the game over text, in pixels
+    private static final int RESTART_GAP = 100;
+
+    // Frames between saucers (about 9 seconds)
+    private static final int SAUCER_DELAY = 300;
+
+    // Saucers appear at least this far from the top and bottom, in pixels
+    private static final int SAUCER_EDGE_MARGIN = 50;
+
     // Sound played when the ship shoots
     private static final String SHOOT_SOUND = "sounds/shoot.wav";
 
@@ -67,8 +79,9 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // File where the best score is saved
     private static final String HIGH_SCORE_FILE = "highscore.txt";
 
-    // The player's ship
-    private Ship ship;
+    // The player's ship. Volatile because Restart replaces it from
+    // the Swing thread while the game loop runs on another thread.
+    private volatile Ship ship;
 
     // All the asteroids still in the game. This list is safe to change
     // while the screen is being drawn.
@@ -76,6 +89,15 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
 
     // All the bullets still flying
     private List<Bullet> bullets = new CopyOnWriteArrayList<>();
+
+    // Bullets fired by the saucer. They only hurt the ship.
+    private List<Bullet> saucerBullets = new CopyOnWriteArrayList<>();
+
+    // The saucer on the screen, or null when there is none
+    private volatile Saucer saucer;
+
+    // Frames left until the next saucer appears
+    private int framesUntilSaucer = SAUCER_DELAY;
 
     // Points earned so far
     private int score = 0;
@@ -110,6 +132,9 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     // The button on the start screen
     private JButton playButton = new JButton("Play");
 
+    // The button under the game over text
+    private JButton restartButton = new JButton("Restart");
+
     /**
      * Creates the game. Sets the window size, lets the game receive
      * key presses, places the ship in the center, and adds the
@@ -131,6 +156,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         setLayout(new GridBagLayout());
         playButton.addActionListener(event -> startGame());
         add(playButton);
+        restartButton.addActionListener(event -> restartGame());
     }
 
     /**
@@ -141,6 +167,35 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
         started = true;
         remove(playButton);
         revalidate();
+        requestFocusInWindow();
+    }
+
+    /**
+     * Starts a new game when the Restart button is clicked: score 0,
+     * wave 1, a new ship in the center and new asteroids. The high
+     * score is kept.
+     */
+    void restartGame() {
+        score = 0;
+        wave = 1;
+        leftHeld = false;
+        rightHeld = false;
+        thrustHeld = false;
+        shootRequested = false;
+        hyperspaceRequested = false;
+
+        asteroids.clear();
+        bullets.clear();
+        saucerBullets.clear();
+        saucer = null;
+        framesUntilSaucer = SAUCER_DELAY;
+
+        ship = new Ship(this, WINDOW_WIDTH / 2.0, WINDOW_HEIGHT / 2.0);
+        createAsteroids(NUM_ASTEROIDS);
+
+        remove(restartButton);
+        revalidate();
+        repaint();
         requestFocusInWindow();
     }
 
@@ -211,17 +266,60 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
             bullet.nextFrame();
         }
 
+        for (Bullet bullet : saucerBullets) {
+            bullet.nextFrame();
+        }
+
+        updateSaucer();
+
         checkCollisions();
 
         // Remove anything that was destroyed this frame
         asteroids.removeIf(asteroid -> !asteroid.isAlive());
         bullets.removeIf(bullet -> !bullet.isAlive());
+        saucerBullets.removeIf(bullet -> !bullet.isAlive());
+        if (saucer != null && !saucer.isAlive()) {
+            saucer = null;
+        }
 
         // Next wave: one more asteroid, and all of them faster
         if (asteroids.isEmpty() && ship.isAlive()) {
             wave++;
             createAsteroids(NUM_ASTEROIDS + wave - 1);
         }
+    }
+
+    /**
+     * Moves the saucer and lets it shoot at the ship. When there is no
+     * saucer, counts down until the next one appears.
+     */
+    private void updateSaucer() {
+        if (saucer == null) {
+            framesUntilSaucer--;
+            if (framesUntilSaucer <= 0 && ship.isAlive()) {
+                spawnSaucer();
+            }
+            return;
+        }
+
+        saucer.nextFrame();
+        if (saucer.isAlive() && ship.isAlive() && saucer.readyToShoot()) {
+            saucerBullets.add(saucer.shootAt(ship.getX(), ship.getY()));
+            playSound(SHOOT_SOUND);
+        }
+    }
+
+    /**
+     * Puts a new saucer on the left or right edge, at a random height,
+     * flying toward the other side.
+     */
+    void spawnSaucer() {
+        boolean movingRight = random.nextBoolean();
+        double x = movingRight ? 0 : WINDOW_WIDTH;
+        double y = SAUCER_EDGE_MARGIN
+                + random.nextDouble() * (WINDOW_HEIGHT - 2 * SAUCER_EDGE_MARGIN);
+        saucer = new Saucer(this, x, y, movingRight);
+        framesUntilSaucer = SAUCER_DELAY;
     }
 
     /**
@@ -277,15 +375,16 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
 
             clip.start();
         } catch (UnsupportedAudioFileException | IOException
-                | LineUnavailableException e) {
-            // Missing or bad sound file: play the game without sound
+                | LineUnavailableException | IllegalArgumentException e) {
+            // Missing or bad sound file, or no speakers: play the game without sound
         }
     }
 
     /**
      * Checks every asteroid for hits. A bullet that hits an asteroid
-     * destroys both, adds points to the score and plays an explosion.
-     * An asteroid that hits the ship destroys the ship and ends the game.
+     * destroys both, adds points to the score, plays an explosion and
+     * splits the asteroid into smaller pieces. An asteroid that hits the
+     * ship ends the game. Also checks the saucer and its bullets.
      */
     private void checkCollisions() {
         for (Asteroid asteroid : asteroids) {
@@ -299,16 +398,62 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
                     asteroid.destroy();
                     score += asteroid.getPoints();
                     playSound(EXPLOSION_SOUND);
+                    asteroids.addAll(asteroid.split(this));
                 }
             }
 
-            // Asteroid hits ship: the ship is destroyed, so save the score
+            // Asteroid hits ship: the game is over
             if (ship.isAlive() && asteroid.isAlive()
                     && ship.collidesWith(asteroid)) {
-                ship.destroy();
-                saveHighScore();
+                endGame();
             }
         }
+
+        // Saucer bullet hits ship: the game is over
+        for (Bullet bullet : saucerBullets) {
+            if (bullet.isAlive() && ship.isAlive() && bullet.collidesWith(ship)) {
+                bullet.destroy();
+                endGame();
+            }
+        }
+
+        if (saucer != null && saucer.isAlive()) {
+            // Ship's bullet hits saucer: destroy both and add points
+            for (Bullet bullet : bullets) {
+                if (bullet.isAlive() && saucer.isAlive()
+                        && bullet.collidesWith(saucer)) {
+                    bullet.destroy();
+                    saucer.destroy();
+                    score += saucer.getPoints();
+                    playSound(EXPLOSION_SOUND);
+                }
+            }
+
+            // Ship crashes into saucer: both are destroyed
+            if (ship.isAlive() && saucer.isAlive() && ship.collidesWith(saucer)) {
+                saucer.destroy();
+                endGame();
+            }
+        }
+    }
+
+    /**
+     * Ends the game: destroys the ship, plays an explosion, saves the
+     * score if it is a new high score, and shows the Restart button.
+     */
+    private void endGame() {
+        ship.destroy();
+        playSound(EXPLOSION_SOUND);
+        saveHighScore();
+
+        // Swing buttons must be added on the Swing thread, not the game loop
+        SwingUtilities.invokeLater(() -> {
+            GridBagConstraints below = new GridBagConstraints();
+            below.insets = new Insets(RESTART_GAP, 0, 0, 0);
+            add(restartButton, below);
+            revalidate();
+            repaint();
+        });
     }
 
     /**
@@ -344,6 +489,16 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
 
         for (Bullet bullet : bullets) {
             bullet.paint(g2);
+        }
+
+        for (Bullet bullet : saucerBullets) {
+            bullet.paint(g2);
+        }
+
+        // Copy the saucer first, so it can't become null halfway through drawing
+        Saucer currentSaucer = saucer;
+        if (currentSaucer != null) {
+            currentSaucer.paint(g2);
         }
 
         if (ship.isAlive()) {
@@ -387,6 +542,46 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     private void drawCentered(Graphics2D g2, String text, int y) {
         int width = g2.getFontMetrics().stringWidth(text);
         g2.drawString(text, (WINDOW_WIDTH - width) / 2, y);
+    }
+
+    /** @return the ship (used by tests) */
+    Ship getShip() {
+        return ship;
+    }
+
+    /** @return the asteroids (used by tests) */
+    List<Asteroid> getAsteroids() {
+        return asteroids;
+    }
+
+    /** @return the ship's bullets (used by tests) */
+    List<Bullet> getBullets() {
+        return bullets;
+    }
+
+    /** @return the saucer's bullets (used by tests) */
+    List<Bullet> getSaucerBullets() {
+        return saucerBullets;
+    }
+
+    /** @return the saucer, or null if there is none (used by tests) */
+    Saucer getSaucer() {
+        return saucer;
+    }
+
+    /** @return the score (used by tests) */
+    int getScore() {
+        return score;
+    }
+
+    /** @return the current wave (used by tests) */
+    int getWave() {
+        return wave;
+    }
+
+    /** @return true once Play has been clicked (used by tests) */
+    boolean isStarted() {
+        return started;
     }
 
     /**
