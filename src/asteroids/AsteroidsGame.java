@@ -200,7 +200,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     }
 
     /**
-     * Adds asteroids at random places with random speeds. Each
+     * Adds big asteroids at random places with random speeds. Each
      * asteroid is placed at least SAFE_SPAWN_DISTANCE away from the
      * ship, so the player is not hit right away.
      *
@@ -383,7 +383,7 @@ public class AsteroidsGame extends AbstractAnimation implements KeyListener {
     /**
      * Checks every asteroid for hits. A bullet that hits an asteroid
      * destroys both, adds points to the score, plays an explosion and
-     * splits the asteroid into smaller pieces. An asteroid that hits the
+     * splits a big asteroid into two small ones. An asteroid that hits the
      * ship ends the game. Also checks the saucer and its bullets.
      */
     private void checkCollisions() {

@@ -60,7 +60,7 @@ class AsteroidsGameTest {
     }
 
     private void addFarAwayAsteroid() {
-        game.getAsteroids().add(new Asteroid(game, 500, 500, 0, 0, Asteroid.LARGE));
+        game.getAsteroids().add(new Asteroid(game, 500, 500, 0, 0, Asteroid.BIG));
     }
 
     @Test
@@ -80,10 +80,10 @@ class AsteroidsGameTest {
     }
 
     @Test
-    void startsWithFiveLargeAsteroids() {
+    void startsWithFiveBigAsteroids() {
         assertEquals(5, game.getAsteroids().size());
         for (Asteroid asteroid : game.getAsteroids()) {
-            assertEquals(Asteroid.LARGE, asteroid.getSize());
+            assertEquals(Asteroid.BIG, asteroid.getSize());
         }
     }
 
@@ -106,7 +106,7 @@ class AsteroidsGameTest {
 
     @Test
     void spaceFiresOneBullet() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         press(KeyEvent.VK_SPACE);
         game.nextFrame();
         assertEquals(1, game.getBullets().size());
@@ -116,7 +116,7 @@ class AsteroidsGameTest {
 
     @Test
     void holdingLeftRotatesEveryFrameUntilReleased() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         press(KeyEvent.VK_LEFT);
         game.nextFrame();
         game.nextFrame();
@@ -128,30 +128,18 @@ class AsteroidsGameTest {
 
     @Test
     void holdingUpThrustsShip() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         press(KeyEvent.VK_UP);
         game.nextFrame();
         assertEquals(0.297, game.getShip().getDx(), EPS);
     }
 
     @Test
-    void shootingLargeAsteroidSplitsIntoTwoMedium() {
-        onlyAsteroid(100, 100, Asteroid.LARGE);
+    void shootingBigAsteroidSplitsIntoTwoSmall() {
+        onlyAsteroid(100, 100, Asteroid.BIG);
         game.getBullets().add(new Bullet(game, 110, 110, 0, 0));
         game.nextFrame();
         assertEquals(20, game.getScore());
-        assertEquals(2, game.getAsteroids().size());
-        for (Asteroid piece : game.getAsteroids()) {
-            assertEquals(Asteroid.MEDIUM, piece.getSize());
-        }
-    }
-
-    @Test
-    void shootingMediumAsteroidSplitsIntoTwoSmall() {
-        onlyAsteroid(100, 100, Asteroid.MEDIUM);
-        game.getBullets().add(new Bullet(game, 105, 105, 0, 0));
-        game.nextFrame();
-        assertEquals(50, game.getScore());
         assertEquals(2, game.getAsteroids().size());
         for (Asteroid piece : game.getAsteroids()) {
             assertEquals(Asteroid.SMALL, piece.getSize());
@@ -162,9 +150,9 @@ class AsteroidsGameTest {
     void shootingSmallAsteroidDestroysItWithoutSplitting() {
         onlyAsteroid(100, 100, Asteroid.SMALL);
         addFarAwayAsteroid();
-        game.getBullets().add(new Bullet(game, 102, 102, 0, 0));
+        game.getBullets().add(new Bullet(game, 105, 105, 0, 0));
         game.nextFrame();
-        assertEquals(100, game.getScore());
+        assertEquals(50, game.getScore());
         assertEquals(1, game.getAsteroids().size());
     }
 
@@ -178,7 +166,7 @@ class AsteroidsGameTest {
 
     @Test
     void asteroidHittingShipEndsGame() {
-        onlyAsteroid(290, 290, Asteroid.LARGE);
+        onlyAsteroid(290, 290, Asteroid.BIG);
         game.nextFrame();
         assertEquals(false, game.getShip().isAlive());
     }
@@ -186,14 +174,14 @@ class AsteroidsGameTest {
     @Test
     void restartButtonAppearsWhenShipDies() throws Exception {
         assertEquals(null, findButton("Restart"));
-        onlyAsteroid(290, 290, Asteroid.LARGE);
+        onlyAsteroid(290, 290, Asteroid.BIG);
         game.nextFrame();
         assertEquals(true, findButton("Restart") != null);
     }
 
     @Test
     void restartStartsNewGame() throws Exception {
-        onlyAsteroid(100, 100, Asteroid.LARGE);
+        onlyAsteroid(100, 100, Asteroid.BIG);
         game.getBullets().add(new Bullet(game, 110, 110, 0, 0));
         game.nextFrame();
         game.getShip().setX(50);
@@ -211,7 +199,7 @@ class AsteroidsGameTest {
 
     @Test
     void clickingRestartRemovesButtonAndRevivesShip() throws Exception {
-        onlyAsteroid(290, 290, Asteroid.LARGE);
+        onlyAsteroid(290, 290, Asteroid.BIG);
         game.nextFrame();
         clickButton("Restart");
         assertEquals(true, game.getShip().isAlive());
@@ -220,7 +208,7 @@ class AsteroidsGameTest {
 
     @Test
     void saucerAppearsAfterDelay() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         assertEquals(null, game.getSaucer());
         for (int i = 0; i < 300; i++) {
             game.nextFrame();
@@ -230,7 +218,7 @@ class AsteroidsGameTest {
 
     @Test
     void saucerShootsAtShip() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         game.spawnSaucer();
         Saucer saucer = game.getSaucer();
         saucer.setX(100);
@@ -245,7 +233,7 @@ class AsteroidsGameTest {
 
     @Test
     void saucerBulletKillsShip() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         game.getSaucerBullets().add(new Bullet(game, 300, 300, 0, 0));
         game.nextFrame();
         assertEquals(false, game.getShip().isAlive());
@@ -253,7 +241,7 @@ class AsteroidsGameTest {
 
     @Test
     void shootingSaucerScoresAndRemovesIt() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         game.spawnSaucer();
         Saucer saucer = game.getSaucer();
         saucer.setX(100);
@@ -267,7 +255,7 @@ class AsteroidsGameTest {
 
     @Test
     void saucerLeavesAfterCrossingScreen() {
-        onlyAsteroid(10, 10, Asteroid.LARGE);
+        onlyAsteroid(10, 10, Asteroid.BIG);
         game.spawnSaucer();
         for (int i = 0; i < 305; i++) {
             game.nextFrame();

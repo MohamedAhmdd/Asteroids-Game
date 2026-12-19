@@ -27,6 +27,27 @@ Click Play, shoot the asteroids and saucers, and don't get hit. After game over,
 | `↓` | Hyperspace |
 | `Q` | Quit (`Y` / `N`) |
 
-Scoring: large asteroid 20 · medium 50 · small 100 · saucer 200.
-Large asteroids split into medium ones, and medium into small. Each wave has more and faster asteroids. The high score is saved between games.
+Each wave has more and faster asteroids. The high score is saved between games.
+
+## Asteroids and Scoring
+
+Asteroids come in two sizes. Every wave starts with big ones.
+
+| Target | Points | When hit |
+| :--- | :---: | :--- |
+| Big asteroid | 20 | Splits into two small asteroids |
+| Small asteroid | 50 | Disappears |
+| Saucer | 200 | Disappears |
+
+The two small pieces start where the big asteroid was. They move at the same speed it did, in new random directions.
+Clearing one big rock is worth 20 + 50 + 50 = **120** points.
+
+## How to Run the Tests
+
+From the `Team-Power-Asteroids` folder:
+
+```bash
+javac -d bin -cp lib/junit-platform-console-standalone-1.14.4.jar $(find src test -name '*.java')
+java -jar lib/junit-platform-console-standalone-1.14.4.jar execute -cp bin --scan-classpath
+```
 

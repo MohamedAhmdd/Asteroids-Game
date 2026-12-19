@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Rectangle;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,8 +14,8 @@ import org.junit.jupiter.api.Test;
  * Mohamed Farah Mohamed
  * November 27, 2026
  *
- * Tests for the Asteroid class: moving, wrapping, shape, points
- * and collisions.
+ * Tests for the Asteroid class: moving, wrapping, shape, points,
+ * splitting and collisions.
  */
 public class AsteroidTest {
 
@@ -124,12 +125,79 @@ public class AsteroidTest {
     }
 
     /**
-     * The asteroid is worth 20 points.
+     * A new asteroid is big by default.
+     */
+    @Test
+    public void testDefaultSizeIsBig() {
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 0, 0);
+        assertEquals(Asteroid.BIG, asteroid.getSize());
+    }
+
+    /**
+     * A big asteroid is worth 20 points.
      */
     @Test
     public void testGetPoints() {
         Asteroid asteroid = new Asteroid(screen, 100, 100, 0, 0);
         assertEquals(20, asteroid.getPoints());
+    }
+
+    /**
+     * A small asteroid is worth 50 points.
+     */
+    @Test
+    public void testSmallGetPoints() {
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 0, 0, Asteroid.SMALL);
+        assertEquals(50, asteroid.getPoints());
+    }
+
+    /**
+     * A big asteroid splits into two small asteroids.
+     */
+    @Test
+    public void testBigSplitsIntoTwoSmall() {
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 3, 4);
+        List<Asteroid> pieces = asteroid.split(screen);
+        assertEquals(2, pieces.size());
+        for (Asteroid piece : pieces) {
+            assertEquals(Asteroid.SMALL, piece.getSize());
+        }
+    }
+
+    /**
+     * The small pieces move at the same speed as the big asteroid,
+     * only in a different direction.
+     */
+    @Test
+    public void testPiecesKeepSameSpeed() {
+        // Speed of the big asteroid is hypot(3, 4) = 5
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 3, 4);
+        for (Asteroid piece : asteroid.split(screen)) {
+            assertEquals(5, Math.hypot(piece.getDx(), piece.getDy()), DELTA);
+        }
+    }
+
+    /**
+     * The small pieces start centered where the big asteroid was.
+     */
+    @Test
+    public void testPiecesStartAtCenter() {
+        // Big asteroid covers 100..140, so its center is 120. A small
+        // piece is 20 wide, so it starts at 120 - 10 = 110.
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 3, 4);
+        for (Asteroid piece : asteroid.split(screen)) {
+            assertEquals(110, piece.getX(), DELTA);
+            assertEquals(110, piece.getY(), DELTA);
+        }
+    }
+
+    /**
+     * A small asteroid does not split: it just disappears.
+     */
+    @Test
+    public void testSmallDoesNotSplit() {
+        Asteroid asteroid = new Asteroid(screen, 100, 100, 3, 4, Asteroid.SMALL);
+        assertTrue(asteroid.split(screen).isEmpty());
     }
 
     /**
@@ -146,6 +214,19 @@ public class AsteroidTest {
         assertEquals(200, box.y);
         assertEquals(40, box.width);
         assertEquals(40, box.height);
+    }
+
+    /**
+     * The small rock is the same shape at half the size: 20 by 20 pixels.
+     */
+    @Test
+    public void testSmallShapeIsHalfSize() {
+        Asteroid asteroid = new Asteroid(screen, 100, 200, 0, 0, Asteroid.SMALL);
+        Rectangle box = asteroid.getShape().getBounds();
+        assertEquals(100, box.x);
+        assertEquals(200, box.y);
+        assertEquals(20, box.width);
+        assertEquals(20, box.height);
     }
 
     /**
