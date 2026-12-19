@@ -1,19 +1,23 @@
 # Asteroids — Team Power
 
- Mohamed Farah Mohamed & Josh Tsen
+Mohamed Farah Mohamed & Josh Tsen
 
 A Java version of the classic arcade game Asteroids.
 
+<p align="center">
+  <img src="images/gameplay.png" width="60%">
+</p>
+
 ## How to Compile and Launch
 
-From the `Team-Power-Asteroids` folder:
+From the project folder:
 
 ```bash
 javac -d bin src/animation/*.java src/asteroids/*.java
 java -cp bin asteroids.AsteroidsGame
 ```
 
-> Run both commands from this folder, so the game can find `sounds/` and save `highscore.txt`.
+> Run both commands from the project folder, so the game can find `sounds/` and save `highscore.txt`.
 
 ## How to Play
 
@@ -44,10 +48,9 @@ Clearing one big rock is worth 20 + 50 + 50 = **120** points.
 
 ## How to Run the Tests
 
-From the `Team-Power-Asteroids` folder:
+From the project folder:
 
 ```bash
 javac -d bin -cp lib/junit-platform-console-standalone-1.14.4.jar $(find src test -name '*.java')
 java -jar lib/junit-platform-console-standalone-1.14.4.jar execute -cp bin --scan-classpath
 ```
-
