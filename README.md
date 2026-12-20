@@ -1,3 +1,5 @@
+▶ **[Play it in your browser](https://mohamedfarah-cs.github.io/Asteroids-Game/)** (the game loads in a few seconds)
+
 # Asteroids — Team Power
 
 Mohamed Farah Mohamed & Josh Tsen

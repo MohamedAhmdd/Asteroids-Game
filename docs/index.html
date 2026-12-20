@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asteroids — Team Power</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      background: #0b0d12;
+      color: #e6e8ee;
+      font-family: system-ui, sans-serif;
+      text-align: center;
+    }
+    h1 { margin: 0 0 12px; font-size: 28px; }
+    p { margin: 8px 0; }
+    kbd {
+      padding: 1px 7px;
+      border: 1px solid #4a5163;
+      border-radius: 4px;
+      background: #1a1e28;
+      font: inherit;
+    }
+    .controls span { display: inline-block; margin: 4px 8px; }
+    #game { width: 600px; height: 621px; margin: 16px auto; background: #000; }
+    #status { min-height: 1.4em; color: #aab1c2; }
+    footer { margin-top: 16px; font-size: 14px; color: #aab1c2; }
+    a { color: #8ab4ff; }
+  </style>
+  <script src="https://cjrtnc.leaningtech.com/5.0/loader.js"></script>
+</head>
+<body>
+  <h1>Asteroids — Team Power</h1>
+  <p class="controls">
+    <span><kbd>←</kbd> <kbd>→</kbd> turn</span>
+    <span><kbd>↑</kbd> thrust</span>
+    <span><kbd>Space</kbd> shoot</span>
+    <span><kbd>↓</kbd> hyperspace</span>
+    <span><kbd>Q</kbd> quit</span>
+  </p>
+  <p><strong>Click the game first</strong> so it gets the keyboard, then press Play.</p>
+
+  <div id="game"></div>
+  <p id="status" role="status">Loading the game…</p>
+
+  <footer>
+    <a href="https://github.com/mohamedfarah-cs/Asteroids-Game">Source code on GitHub</a>
+    · Built with <a href="https://cheerpj.com">CheerpJ</a>
+  </footer>
+
+  <script>
+    const statusLine = document.getElementById("status");
+
+    // Keep the arrow keys and Space from scrolling the page during play
+    window.addEventListener("keydown", (event) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) {
+        event.preventDefault();
+      }
+    });
+
+    async function runGame() {
+      // /app/ is the root of the web server. Use this page's own folder, so
+      // the JAR is found on GitHub Pages (/app/Asteroids-Game/asteroids.jar)
+      // and on a local server (/app/asteroids.jar).
+      const folder = new URL(".", location.href).pathname;
+
+      await cheerpjInit({ version: 17 });
+      // The game is 600x600. The extra height fits the window's title bar,
+      // which would otherwise push the bottom of the game out of view.
+      cheerpjCreateDisplay(600, 621, document.getElementById("game"));
+      statusLine.textContent = "";
+
+      const exitCode = await cheerpjRunJar("/app" + folder + "asteroids.jar");
+      statusLine.textContent = exitCode === 0
+        ? "Game closed. Reload the page to play again."
+        : "The game could not start. Try reloading the page.";
+    }
+
+    runGame().catch((error) => {
+      console.error(error);
+      statusLine.textContent = "The game could not start. Try reloading the page.";
+    });
+  </script>
+</body>
+</html>
